@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "testpilot": {
+      "command": "testpilot-mcp",
+      "env": {}
+    }
+  }
+}

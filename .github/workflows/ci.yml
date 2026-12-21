@@ -1,0 +1,47 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      run_agent:
+        description: "Also run the live agent on the demo project (needs ANTHROPIC_API_KEY secret)"
+        type: boolean
+        default: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[mcp]"
+      - name: Unit + integration tests
+        run: pytest -q
+      - name: Audit smoke test (coverage + mutation score on the demo suite)
+        run: testpilot audit examples/shopping_cart --source cart.py --tests-dir tests_baseline
+
+  agent-demo:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_agent }}
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - run: testpilot run examples/shopping_cart --source cart.py --target 90 --quiet
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: testpilot-report
+          path: |
+            testpilot_report.md
+            testpilot_trace.jsonl
+            examples/shopping_cart/tests_generated/

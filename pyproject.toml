@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "testpilot"
+version = "0.2.0"
+description = "Autonomous Claude agent that writes strong tests (coverage + mutation score) and finds real bugs"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Yuvraj Pegu" }]
+dependencies = ["anthropic>=0.40", "pytest>=8", "pytest-cov>=5"]
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.2"]
+
+[project.scripts]
+testpilot = "testpilot.cli:main"
+testpilot-mcp = "testpilot.mcp_server:main"
+
+[tool.setuptools]
+packages = ["testpilot"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
