@@ -1,0 +1,23 @@
+{
+  "module": "durations.py",
+  "bugs": [
+    {
+      "id": "trailing_garbage",
+      "find": "_PATTERN.fullmatch(cleaned)",
+      "replace": "_PATTERN.match(cleaned)",
+      "description": "Invalid text after a valid duration is ignored"
+    },
+    {
+      "id": "zero_is_empty",
+      "find": "\"\".join(parts) or \"0s\"",
+      "replace": "\"\".join(parts)",
+      "description": "Formatting 0 gives an empty string"
+    },
+    {
+      "id": "rounds_extra_step",
+      "find": "return -(-seconds // step) * step",
+      "replace": "return (seconds // step + 1) * step",
+      "description": "Exact multiples are rounded up by one extra step"
+    }
+  ]
+}

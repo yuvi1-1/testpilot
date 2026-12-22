@@ -1,0 +1,23 @@
+{
+  "module": "intervals.py",
+  "bugs": [
+    {
+      "id": "touching_overlap",
+      "find": "return a[0] < b[1] and b[0] < a[1]",
+      "replace": "return a[0] <= b[1] and b[0] <= a[1]",
+      "description": "Back-to-back intervals are reported as overlapping"
+    },
+    {
+      "id": "nested_shrinks",
+      "find": "max(out[-1][1], end)",
+      "replace": "end",
+      "description": "Merging a nested interval shrinks the outer one"
+    },
+    {
+      "id": "slot_past_day_end",
+      "find": "slots.append((cursor, min(start, day[1])))",
+      "replace": "slots.append((cursor, start))",
+      "description": "A free slot can run past the end of the day"
+    }
+  ]
+}

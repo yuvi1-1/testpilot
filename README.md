@@ -94,6 +94,31 @@ flowchart LR
 
 **Tested without an API key:** 24 tests, including a full agent session driven by a scripted fake Claude client. The sandbox, pytest subprocesses, coverage parsing, mutation engine and compaction are all real code. CI runs them on every push.
 
+## Benchmark: does the agent actually find bugs?
+
+`benchmarks/cases/` holds 6 small modules with **20 planted bugs** (off-by-one limits, broken rollbacks, wrong
+tax order, bad eviction). `testpilot bench` plants the bugs, runs the agent, then grades its tests by running
+them. No model judges the result.
+
+| Measure | How it is decided |
+|---|---|
+| Bug caught | A generated test passes on the correct code and fails on the code with that one bug |
+| Wrong test | A generated test fails on the correct code, so it contradicts the spec |
+| False alarm | A bug report with no valid evidence test, or any bug reported on correct code |
+| Cost | Token usage priced per run, including cache reads and writes |
+
+Two controls make the numbers mean something: the agent also runs on the **correct** version of every module,
+and a **one-shot baseline** gives the same model one prompt with no tools, to show what the agent loop adds.
+
+```bash
+testpilot bench --validate                       # check the cases themselves, no API key
+testpilot bench --only wallet --max-cost 1       # one case first
+testpilot bench --max-cost 10                    # everything; writes benchmarks/results/RESULTS.md
+```
+
+The agent works in a temporary folder that holds only the buggy module, so the answer key is out of reach.
+Limits: the cases are small, the bugs were planted by hand, and each row is a single run.
+
 ## Use it from Claude Code (MCP)
 
 TestPilot also runs as an MCP server, so Claude Code or Claude Desktop can call it as a tool:
@@ -123,7 +148,8 @@ testpilot/
   mutate.py      # AST mutation-testing engine
   report.py      # Markdown QA report + cache-aware cost estimate
   trace.py       # JSONL tracing
-  cli.py         # `testpilot run` / `testpilot audit`
+  bench.py       # benchmark: planted bugs, clean controls, one-shot baseline
+  cli.py         # `testpilot run` / `testpilot audit` / `testpilot bench`
   mcp_server.py  # MCP server for Claude Code / Claude Desktop
 tests/           # 24 tests: sandbox, coverage, mutation engine, agent loop, CLI, MCP
 examples/shopping_cart/   # demo target with planted bugs + a weak baseline suite
@@ -135,4 +161,4 @@ examples/shopping_cart/   # demo target with planted bugs + a weak baseline suit
 - **PR mode:** test only the functions changed in a diff and post the report as a PR comment
 - Run mutants in parallel across CPU cores
 - JS/TS support through a Jest adapter, and Stryker for mutation testing
-- An eval harness: score bug recall across a set of seeded-bug repos and compare models and prompts
+- Benchmark on larger, real-world bugs, with several runs per case

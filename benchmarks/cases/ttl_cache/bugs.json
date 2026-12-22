@@ -1,0 +1,23 @@
+{
+  "module": "ttl_cache.py",
+  "bugs": [
+    {
+      "id": "expires_late",
+      "find": "now - t >= self.ttl",
+      "replace": "now - t > self.ttl",
+      "description": "An entry is still returned at exactly ttl seconds"
+    },
+    {
+      "id": "get_not_a_use",
+      "find": "        self._data.move_to_end(key)\n        return self._data[key][0]",
+      "replace": "        return self._data[key][0]",
+      "description": "Reading an entry does not protect it from eviction"
+    },
+    {
+      "id": "update_evicts",
+      "find": "if key not in self._data and len(self._data) >= self.capacity:",
+      "replace": "if len(self._data) >= self.capacity:",
+      "description": "Updating an existing key in a full cache evicts another entry"
+    }
+  ]
+}

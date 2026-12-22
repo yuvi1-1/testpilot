@@ -1,0 +1,29 @@
+{
+  "module": "seats.py",
+  "bugs": [
+    {
+      "id": "partial_booking",
+      "find": "        if any(s in self.taken for s in seats):\n            raise SeatUnavailable(seats)\n        for s in seats:\n            self.taken[s] = name",
+      "replace": "        for s in seats:\n            if s in self.taken:\n                raise SeatUnavailable(seats)\n            self.taken[s] = name",
+      "description": "A failed booking keeps the seats it had already taken"
+    },
+    {
+      "id": "last_seat_hidden",
+      "find": "range(1, self.capacity + 1) if",
+      "replace": "range(1, self.capacity) if",
+      "description": "The last seat is never listed as available"
+    },
+    {
+      "id": "senior_from_61",
+      "find": "if age >= 60 else",
+      "replace": "if age > 60 else",
+      "description": "A passenger aged exactly 60 pays full fare"
+    },
+    {
+      "id": "refund_boundary",
+      "find": "if hours_left >= 24:",
+      "replace": "if hours_left > 24:",
+      "description": "Cancelling exactly 24 hours before refunds only half"
+    }
+  ]
+}

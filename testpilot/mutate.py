@@ -215,6 +215,7 @@ def run_mutation_testing(
             "__pycache__", ".git", ".venv", "venv", ".pytest_cache", "node_modules", ".coverage*"))
         work_tests = work / tests_dir.relative_to(root)
         env = {**os.environ, "PYTHONPATH": str(work), "PYTHONDONTWRITEBYTECODE": "1"}  # no stale .pyc
+        env.pop("ANTHROPIC_API_KEY", None)  # generated tests never see the key
         cmd = [sys.executable, "-m", "pytest", str(work_tests), "-x", "-q", "-p", "no:cacheprovider",
                "--no-header", "-o", "addopts="]
 

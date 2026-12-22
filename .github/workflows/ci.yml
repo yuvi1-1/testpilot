@@ -21,6 +21,8 @@ jobs:
       - run: pip install -e ".[mcp]"
       - name: Unit + integration tests
         run: pytest -q
+      - name: Benchmark cases are valid (every planted bug is detectable)
+        run: testpilot bench --validate
       - name: Audit smoke test (coverage + mutation score on the demo suite)
         run: testpilot audit examples/shopping_cart --source cart.py --tests-dir tests_baseline
 

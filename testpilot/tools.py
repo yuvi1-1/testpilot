@@ -254,6 +254,7 @@ class Toolbox:
             ]
             env = {**os.environ, "PYTHONPATH": str(self.root), "PYTHONDONTWRITEBYTECODE": "1",
                    "COVERAGE_FILE": str(Path(tmp) / ".coverage")}  # don't litter the user's project
+            env.pop("ANTHROPIC_API_KEY", None)  # generated tests never see the key
             try:
                 proc = subprocess.run(
                     cmd, cwd=self.root, env=env, capture_output=True, text=True, timeout=self.pytest_timeout

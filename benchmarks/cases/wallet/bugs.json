@@ -1,0 +1,29 @@
+{
+  "module": "wallet.py",
+  "bugs": [
+    {
+      "id": "cannot_empty_wallet",
+      "find": "if amount > self.balance:",
+      "replace": "if amount >= self.balance:",
+      "description": "The full balance cannot be withdrawn"
+    },
+    {
+      "id": "limit_is_exclusive",
+      "find": "if amount > TRANSFER_LIMIT:",
+      "replace": "if amount >= TRANSFER_LIMIT:",
+      "description": "A transfer of exactly the limit is rejected"
+    },
+    {
+      "id": "credit_before_debit",
+      "find": "        self.withdraw(amount)\n        other.deposit(amount)",
+      "replace": "        other.deposit(amount)\n        self.withdraw(amount)",
+      "description": "A failed transfer still credits the receiver"
+    },
+    {
+      "id": "statement_oldest_first",
+      "find": "return self.history[::-1][:last]",
+      "replace": "return self.history[:last]",
+      "description": "The statement returns the oldest entries, not the newest"
+    }
+  ]
+}

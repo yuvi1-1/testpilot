@@ -1,0 +1,23 @@
+{
+  "module": "cart.py",
+  "bugs": [
+    {
+      "id": "readd_overwrites",
+      "find": "self.items[sku].qty += qty",
+      "replace": "self.items[sku].qty = qty",
+      "description": "Re-adding a SKU overwrites the quantity instead of increasing it"
+    },
+    {
+      "id": "accepts_bad_qty",
+      "find": "        if qty <= 0:\n            raise ValueError(\"quantity must be positive\")\n",
+      "replace": "",
+      "description": "Zero and negative quantities are accepted"
+    },
+    {
+      "id": "gst_before_discount",
+      "find": "tax = taxable * GST_RATE",
+      "replace": "tax = self.subtotal() * GST_RATE",
+      "description": "GST is charged on the amount before the discount"
+    }
+  ]
+}
