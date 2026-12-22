@@ -22,6 +22,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from . import claude_code
 from .agent import AgentConfig, RunResult, TestPilotAgent
 from .report import estimate_cost
 from .tools import Toolbox
@@ -172,9 +173,14 @@ def _code_block(text: str) -> str:
 
 def run_one_shot(client: Any, case: Case, source: str, cfg: AgentConfig) -> tuple[dict[str, str], RunResult]:
     """Baseline: the same model, one prompt, no tools and no feedback."""
-    resp = client.messages.create(
-        model=cfg.model, max_tokens=cfg.max_tokens,
-        messages=[{"role": "user", "content": ONE_SHOT_PROMPT.format(module=case.module, source=source)}])
+    prompt = ONE_SHOT_PROMPT.format(module=case.module, source=source)
+    if client is None:  # Claude Code
+        with tempfile.TemporaryDirectory() as empty:
+            out = claude_code.ask(prompt, "You write Python tests.", cfg.model, empty)
+        r = claude_code.to_result(out, {"finished": not out.get("is_error")}, (out.get("duration_ms") or 0) / 1000)
+        return ({} if r.error else {"test_oneshot.py": _code_block(out.get("result") or "")}), r
+    resp = client.messages.create(model=cfg.model, max_tokens=cfg.max_tokens,
+                                  messages=[{"role": "user", "content": prompt}])
     u = resp.usage
     text = "".join(b.text for b in resp.content if b.type == "text")
     r = RunResult(True, "finished", "", 1, 0, u.input_tokens, u.output_tokens, 0, 0, 0.0)
@@ -192,11 +198,17 @@ def run_case(client: Any, case: Case, variant: str, mode: str, cfg: AgentConfig,
     else:
         with tempfile.TemporaryDirectory() as tmp:  # holds only the module: no answer key in reach
             (Path(tmp) / case.module).write_text(source, encoding="utf-8")
-            box = Toolbox(tmp, source=case.module)
-            result = TestPilotAgent(client, box, cfg, Tracer(keep / "trace.jsonl")).run()
-            tests = {p.name: p.read_text(encoding="utf-8") for p in sorted(box.tests_dir.glob("test_*.py"))}
+            if client is None:
+                result = claude_code.run_agent(tmp, case.module, cfg, keep / "state.json")
+            else:
+                box = Toolbox(tmp, source=case.module)
+                result = TestPilotAgent(client, box, cfg, Tracer(keep / "trace.jsonl")).run()
+            tests = {p.name: p.read_text(encoding="utf-8") for p in sorted((Path(tmp) / "tests_generated").glob("test_*.py"))}
     for name, body in tests.items():
         (keep / name).write_text(body, encoding="utf-8")
+    if result.error:  # nothing to grade; the caller stops here
+        print(f"error: {result.error}", file=sys.stderr)
+        return Score(case.name, variant, mode, outcome="api_error")
     score = grade(case, tests, result.bugs, variant, mode)
     score.cost_usd = round(estimate_cost(result, *prices), 4)
     score.turns, score.seconds, score.outcome = result.turns, result.elapsed_s, result.stop_reason
@@ -223,24 +235,37 @@ def render(scores: list[Score], model: str) -> str:
 
 
 def run_benchmark(client: Any, cases: list[Case], modes: list[str], cfg: AgentConfig, out: str | Path,
-                  prices: tuple[float, float], clean: bool = True, max_cost: float = 10.0) -> list[Score]:
-    """Run everything, saving after each case. Stops before starting a run once `max_cost` is reached."""
+                  prices: tuple[float, float], clean: bool = True, max_cost: float = 10.0,
+                  resume: bool = False) -> list[Score]:
+    """Run everything, saving after each case. Stops before starting a run once `max_cost` is reached.
+
+    `client=None` runs through Claude Code. `resume` keeps the finished rows in `out` and does the rest."""
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     scores: list[Score] = []
+    saved = out / "scores.json"
+    if resume and saved.exists():
+        old = json.loads(saved.read_text(encoding="utf-8"))
+        if old["model"] != cfg.model:
+            raise ValueError(f"{saved} was made with {old['model']}; use the same --model or another --out")
+        scores = [Score(**row) for row in old["scores"]]
+    done = {(s.mode, s.case, s.variant) for s in scores}
     for mode in modes:
         for case in cases:
             for variant in ["buggy", "clean"] if clean else ["buggy"]:
+                if (mode, case.name, variant) in done:
+                    continue
                 if sum(s.cost_usd for s in scores) >= max_cost:
                     print(f"stopping: reached the ${max_cost:.2f} cost limit", file=sys.stderr)
                     return scores
                 s = run_case(client, case, variant, mode, cfg, prices, out)
+                if s.outcome == "api_error":  # not a result, so it is not saved
+                    print("stopping early; run again with --resume to continue from here", file=sys.stderr)
+                    return scores
                 scores.append(s)
                 print(f"{mode:8} {case.name:14} {variant:6} caught {len(s.caught)}/{s.bugs}  "
                       f"wrong tests {s.wrong_tests}/{s.tests}  ${s.cost_usd:.3f}  {s.outcome}", file=sys.stderr)
-                (out / "scores.json").write_text(json.dumps([asdict(x) for x in scores], indent=2), encoding="utf-8")
+                saved.write_text(json.dumps({"model": cfg.model, "scores": [asdict(x) for x in scores]}, indent=2),
+                                 encoding="utf-8")
                 (out / "RESULTS.md").write_text(render(scores, cfg.model), encoding="utf-8")
-                if s.outcome == "api_error":
-                    print("stopping: the API returned an error, so these results are incomplete", file=sys.stderr)
-                    return scores
     return scores

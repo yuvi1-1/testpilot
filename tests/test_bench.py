@@ -85,7 +85,7 @@ def test_agent_run_end_to_end_saves_results(tmp_path):
     assert scores[0].caught == ["adult"] and scores[0].false_alarms == 0 and scores[0].cost_usd == pytest.approx(0.9)
     listing = client.calls[1]["messages"][2]["content"][0]["content"]
     assert "mini.py" in listing and "bugs.json" not in listing and "reference" not in listing
-    assert json.loads((tmp_path / "scores.json").read_text())[0]["case"] == "mini"
+    assert json.loads((tmp_path / "scores.json").read_text())["scores"][0]["case"] == "mini"
     assert "1/2 (50%)" in (tmp_path / "RESULTS.md").read_text()
 
 
@@ -113,3 +113,49 @@ def test_thinking_blocks_go_back_unchanged_until_history_is_edited():
     assert marked[:-1] == history[:-1]
     drop_thinking(history)
     assert [b["type"] for b in history[1]["content"]] == ["text"]
+
+
+FAKE_CLAUDE = """#!{python}
+import json, subprocess, sys
+args = sys.argv[1:]
+assert args[args.index("--tools") + 1] == ""                     # built-in tools stay off
+import os; assert "ANTHROPIC_API_KEY" not in os.environ          # so the plan login is used
+servers = json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]
+if os.path.exists({flag!r}):
+    print(json.dumps(dict(is_error=True, subtype="success", result="You've hit your session limit"))); sys.exit(1)
+if not servers:
+    print(json.dumps(dict(is_error=False, result={good!r}, num_turns=1, total_cost_usd=0.01))); sys.exit()
+s = servers["testpilot"]
+p = subprocess.Popen([s["command"], *s["args"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+def rpc(i, method, **params):
+    p.stdin.write(json.dumps(dict(jsonrpc="2.0", id=i, method=method, params=params)) + chr(10)); p.stdin.flush()
+    return json.loads(p.stdout.readline())["result"]
+rpc(1, "initialize", protocolVersion="2025-06-18")
+assert len(rpc(2, "tools/list")["tools"]) == 7
+assert "bugs.json" not in rpc(3, "tools/call", name="list_files", arguments={{}})["content"][0]["text"]
+rpc(4, "tools/call", name="write_test_file", arguments=dict(path="test_mini.py", content={good!r}))
+assert rpc(5, "tools/call", name="read_file", arguments=dict(path="../../etc/passwd"))["isError"]
+rpc(6, "tools/call", name="finish", arguments=dict(summary="done"))
+p.stdin.close(); p.wait()
+print(json.dumps(dict(is_error=False, result="ok", num_turns=6, total_cost_usd=0.2)))
+"""
+
+
+def test_claude_code_runner_and_resume(tmp_path, monkeypatch):
+    import os, sys
+    flag, bin_dir, out = tmp_path / "limit", tmp_path / "bin", tmp_path / "out"
+    bin_dir.mkdir()
+    exe = bin_dir / "claude"
+    exe.write_text(FAKE_CLAUDE.format(python=sys.executable, flag=str(flag), good=GOOD))
+    exe.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "secret")
+    run = lambda modes, **kw: run_benchmark(None, [CASE], modes, AgentConfig(), out, (2.0, 10.0), clean=False, **kw)
+
+    first = run(["agent"])
+    assert first[0].caught == ["adult"] and first[0].outcome == "finished" and first[0].cost_usd == 0.2
+    flag.touch()                                                  # plan limit reached
+    assert len(run(["agent", "oneshot"], resume=True)) == 1       # keeps the finished run, saves no fake result
+    flag.unlink()
+    both = run(["agent", "oneshot"], resume=True)
+    assert [s.mode for s in both] == ["agent", "oneshot"] and both[1].caught == ["adult"]

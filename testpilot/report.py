@@ -11,6 +11,8 @@ CACHE_WRITE_MULT = 1.25  # writing to the cache costs ~25% more than base input
 
 
 def estimate_cost(r: RunResult, price_in: float = DEFAULT_PRICE_IN, price_out: float = DEFAULT_PRICE_OUT) -> float:
+    if r.cost_usd is not None:
+        return r.cost_usd
     return (r.input_tokens * price_in
             + r.cache_read_tokens * price_in * CACHE_READ_MULT
             + r.cache_write_tokens * price_in * CACHE_WRITE_MULT

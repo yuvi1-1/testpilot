@@ -93,7 +93,7 @@ flowchart LR
 
 **Observability:** every thought and tool call (input, output, duration, errors) goes to `testpilot_trace.jsonl`. Each run ends with a Markdown QA report covering the coverage trajectory, the mutation-score trajectory, bugs, tokens and estimated cost.
 
-**Tested without an API key:** 33 tests, including a full agent session driven by a scripted fake Claude client. The sandbox, pytest subprocesses, coverage parsing, mutation engine and compaction are all real code. CI runs them on every push.
+**Tested without an API key:** 34 tests, including a full agent session driven by a scripted fake Claude client. The sandbox, pytest subprocesses, coverage parsing, mutation engine and compaction are all real code. CI runs them on every push.
 
 ## Benchmark: does the agent actually find bugs?
 
@@ -116,6 +116,11 @@ testpilot bench --validate                       # check the cases themselves, n
 testpilot bench --only wallet --max-cost 1       # one case first
 testpilot bench --max-cost 10                    # everything; writes benchmarks/results/RESULTS.md
 ```
+
+No API key? Add `--claude-code` to run on your Claude plan through [Claude Code](https://code.claude.com/docs). It gets
+the same prompt and tools, and its built-in tools are switched off. Costs shown are then estimates of the API price, not
+a charge. If you reach a plan limit, run the same command with `--resume` later. Keep the two ways of running separate
+when comparing numbers, because Claude Code runs the model loop itself.
 
 The agent works in a temporary folder that holds only the buggy module, so the answer key is out of reach.
 Limits: the cases are small, the bugs were planted by hand, and each row is a single run.
@@ -149,10 +154,11 @@ testpilot/
   mutate.py      # AST mutation-testing engine
   report.py      # Markdown QA report + cache-aware cost estimate
   trace.py       # JSONL tracing
+  claude_code.py # run through Claude Code on a Claude plan, no API key
   bench.py       # benchmark: planted bugs, clean controls, one-shot baseline
   cli.py         # `testpilot run` / `testpilot audit` / `testpilot bench`
   mcp_server.py  # MCP server for Claude Code / Claude Desktop
-tests/           # 33 tests: sandbox, coverage, mutation engine, agent loop, CLI, MCP
+tests/           # 34 tests: sandbox, coverage, mutation engine, agent loop, CLI, MCP
 examples/shopping_cart/   # demo target with planted bugs + a weak baseline suite
 .github/workflows/ci.yml  # tests + audit smoke test on push; optional live agent run
 ```

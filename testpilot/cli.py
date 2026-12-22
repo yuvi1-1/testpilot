@@ -84,17 +84,25 @@ def cmd_bench(args: argparse.Namespace) -> int:
         problems = [p for c in cases for p in bench.validate(c)]
         print("\n".join(problems) or f"ok: {len(cases)} cases, {sum(len(c.bugs) for c in cases)} bugs, all detectable")
         return 1 if problems else 0
-    if not os.getenv("ANTHROPIC_API_KEY"):
-        print("error: set ANTHROPIC_API_KEY (see .env.example)", file=sys.stderr)
+    if args.claude_code:
+        client = None
+    elif os.getenv("ANTHROPIC_API_KEY"):
+        import anthropic
+        client = anthropic.Anthropic(max_retries=5)
+    else:
+        print("error: set ANTHROPIC_API_KEY, or use --claude-code to run on your Claude plan", file=sys.stderr)
         return 2
-    import anthropic
 
     modes = ["agent", "oneshot"] if args.mode == "both" else [args.mode]
     cfg = AgentConfig(model=args.model, max_turns=args.max_turns, token_budget=args.token_budget)
-    scores = bench.run_benchmark(anthropic.Anthropic(max_retries=5), cases, modes, cfg, args.out,
-                                 (args.price_in, args.price_out), clean=not args.skip_clean, max_cost=args.max_cost)
+    scores = bench.run_benchmark(client, cases, modes, cfg, args.out,
+                                 (args.price_in, args.price_out), clean=not args.skip_clean, max_cost=args.max_cost, resume=args.resume)
     print(bench.render(scores, args.model))
-    return 1 if any(s.outcome == "api_error" for s in scores) else 0
+    expected = len(cases) * len(modes) * (1 if args.skip_clean else 2)
+    if len(scores) < expected:
+        print(f"incomplete: {len(scores)} of {expected} runs done", file=sys.stderr)
+        return 1
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -126,6 +134,8 @@ def main(argv: list[str] | None = None) -> int:
     bn.add_argument("--cases", default="benchmarks/cases")
     bn.add_argument("--only", nargs="*", help="run only these cases")
     bn.add_argument("--validate", action="store_true", help="only check that every planted bug is detectable (no API key)")
+    bn.add_argument("--claude-code", action="store_true", help="run through `claude -p` on your Claude plan, no API key")
+    bn.add_argument("--resume", action="store_true", help="keep finished runs in --out and do the rest")
     bn.add_argument("--mode", choices=["agent", "oneshot", "both"], default="both")
     bn.add_argument("--skip-clean", action="store_true", help="skip the runs on correct code")
     bn.add_argument("--max-cost", type=float, default=10.0, help="start no new run after this many USD (estimated)")

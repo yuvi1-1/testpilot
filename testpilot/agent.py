@@ -73,6 +73,7 @@ class RunResult:
     coverage_history: list[float] = field(default_factory=list)
     mutation_history: list[float] = field(default_factory=list)
     error: str | None = None
+    cost_usd: float | None = None    # set when the runner reports a cost itself
 
 
 THINKING = {"thinking", "redacted_thinking"}
