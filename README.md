@@ -79,8 +79,9 @@ flowchart LR
 - Each pytest run has a timeout. A mutant that hangs the suite (an infinite loop) counts as caught.
 
 **Claude API usage**
-- **Prompt caching:** the system prompt and tool schemas are identical on every turn, so they're marked `cache_control: ephemeral`. Cached reads bill at ~10% of normal input. The report counts cache-read tokens separately and folds them into the cost estimate.
-- **Context compaction:** tool output older than the last 6 turns, and old test-file bodies, are elided before each call. Claude keeps its own reasoning about them and can `read_file` the tests back from disk. This keeps 40-turn runs from overflowing the context window.
+- **Prompt caching:** the system prompt, tool schemas and earlier turns are cached, so each turn mostly pays the cache-read price (5% of normal input on Sonnet 5.6). The report counts cache-read tokens separately and folds them into the cost estimate.
+- **Thinking blocks** go back to the API exactly as received, as tool use requires.
+- **Context compaction:** once a prompt passes 100k tokens, tool output older than the last 6 turns and old test-file bodies are elided. Editing history invalidates the signed thinking blocks after it, so those are dropped at the same moment. Claude can `read_file` the tests back from disk.
 - **Parallel tool calls:** the model is encouraged to batch independent calls in one turn, and the loop answers each `tool_use` with a matching `tool_result` in order (tested).
 - **Failure handling:** the SDK retries 429/5xx errors with backoff (`max_retries=5`). A hard API failure ends the run cleanly with everything produced so far kept. A cut-off (`max_tokens`) reply is continued; a model that stops early is nudged once.
 - **Cost limits:** a turn limit, a total-token budget, and tool outputs truncated to about 6k characters.
@@ -92,7 +93,7 @@ flowchart LR
 
 **Observability:** every thought and tool call (input, output, duration, errors) goes to `testpilot_trace.jsonl`. Each run ends with a Markdown QA report covering the coverage trajectory, the mutation-score trajectory, bugs, tokens and estimated cost.
 
-**Tested without an API key:** 24 tests, including a full agent session driven by a scripted fake Claude client. The sandbox, pytest subprocesses, coverage parsing, mutation engine and compaction are all real code. CI runs them on every push.
+**Tested without an API key:** 33 tests, including a full agent session driven by a scripted fake Claude client. The sandbox, pytest subprocesses, coverage parsing, mutation engine and compaction are all real code. CI runs them on every push.
 
 ## Benchmark: does the agent actually find bugs?
 
@@ -151,7 +152,7 @@ testpilot/
   bench.py       # benchmark: planted bugs, clean controls, one-shot baseline
   cli.py         # `testpilot run` / `testpilot audit` / `testpilot bench`
   mcp_server.py  # MCP server for Claude Code / Claude Desktop
-tests/           # 24 tests: sandbox, coverage, mutation engine, agent loop, CLI, MCP
+tests/           # 33 tests: sandbox, coverage, mutation engine, agent loop, CLI, MCP
 examples/shopping_cart/   # demo target with planted bugs + a weak baseline suite
 .github/workflows/ci.yml  # tests + audit smoke test on push; optional live agent run
 ```

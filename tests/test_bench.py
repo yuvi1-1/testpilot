@@ -100,3 +100,16 @@ def test_one_shot_baseline_and_cost_limit(tmp_path):
 def test_cli_needs_a_key(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     assert main(["bench", "--cases", str(CASES)]) == 2
+
+
+def test_thinking_blocks_go_back_unchanged_until_history_is_edited():
+    from testpilot.agent import _block_to_param, _with_cache_marker, drop_thinking
+    block = NS(type="thinking", thinking="", signature="abc")
+    assert _block_to_param(block) == {"type": "thinking", "thinking": "", "signature": "abc"}
+    history = [{"role": "user", "content": "go"}, {"role": "assistant", "content": [_block_to_param(block)]},
+               {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "1", "content": "x"}]}]
+    marked = _with_cache_marker(history)
+    assert "cache_control" in marked[-1]["content"][-1] and "cache_control" not in history[-1]["content"][-1]
+    assert marked[:-1] == history[:-1]
+    drop_thinking(history)
+    assert [b["type"] for b in history[1]["content"]] == ["text"]

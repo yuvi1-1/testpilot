@@ -3,8 +3,9 @@
     goal -> [Claude] -> tool_use -> [Toolbox] -> tool_result -> [Claude] -> ... -> finish
 
 Production concerns handled here:
-  * prompt caching   - the system prompt and tool schemas are identical every turn, so they are cached
-  * context control  - old tool output and old test-file bodies are elided so long runs don't blow the window
+  * prompt caching   - the system prompt, tool schemas and earlier turns are cached
+  * thinking blocks  - sent back unchanged, and dropped if the history before them is ever edited
+  * context control  - old tool output and old test-file bodies are elided once the prompt gets large
   * hard limits      - max turns and a total token budget cap cost; API failures end the run cleanly
   * observability    - every thought, tool call and result goes to the tracer
 """
@@ -46,13 +47,14 @@ Be economical with turns: batch several tool calls in one turn when they don't d
 
 @dataclass
 class AgentConfig:
-    model: str = "claude-sonnet-5-5"
+    model: str = "claude-sonnet-5-6"
     max_turns: int = 40
-    max_tokens: int = 8000
+    max_tokens: int = 16000          # includes the model's thinking
     target_coverage: float = 90.0
     token_budget: int = 800_000      # hard stop on total tokens to cap cost
     keep_recent_turns: int = 6       # tool output older than this many turns gets elided
     elide_over_chars: int = 600
+    compact_above_tokens: int = 100_000  # leave the history alone until a prompt is this large
 
 
 @dataclass
@@ -73,13 +75,34 @@ class RunResult:
     error: str | None = None
 
 
+THINKING = {"thinking", "redacted_thinking"}
+
+
 def _block_to_param(block: Any) -> dict[str, Any] | None:
     """Convert an SDK content block into the dict form we send back as history."""
     if block.type == "text":
         return {"type": "text", "text": block.text}
     if block.type == "tool_use":
         return {"type": "tool_use", "id": block.id, "name": block.name, "input": dict(block.input or {})}
+    if block.type in THINKING:  # must go back exactly as received
+        return block.model_dump() if hasattr(block, "model_dump") else dict(vars(block))
     return None
+
+
+def drop_thinking(messages: list[dict[str, Any]]) -> None:
+    """Thinking blocks are signed against the history before them, so they are invalid once it is edited."""
+    for m in messages:
+        if m["role"] == "assistant":
+            m["content"] = ([b for b in m["content"] if b.get("type") not in THINKING]
+                            or [{"type": "text", "text": "(no text)"}])  # the API rejects empty messages
+
+
+def _with_cache_marker(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Copy of the history with a cache marker on the newest message, so each turn reuses the last one."""
+    last = messages[-1]
+    content = [{"type": "text", "text": last["content"]}] if isinstance(last["content"], str) else list(last["content"])
+    content[-1] = {**content[-1], "cache_control": {"type": "ephemeral"}}
+    return [*messages[:-1], {**last, "content": content}]
 
 
 def _cached_request_parts() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -140,15 +163,19 @@ class TestPilotAgent:
         in_tok = out_tok = cache_r = cache_w = tool_calls = turns = 0
         stop_reason, error = "max_turns", None
         nudged = False
+        prompt_tokens = 0  # size of the previous request
 
         for turns in range(1, self.cfg.max_turns + 1):
-            saved = compact_history(messages, self.cfg.keep_recent_turns, self.cfg.elide_over_chars)
+            saved = 0
+            if prompt_tokens > self.cfg.compact_above_tokens:
+                saved = compact_history(messages, self.cfg.keep_recent_turns, self.cfg.elide_over_chars)
             if saved:
+                drop_thinking(messages)
                 self.tracer.log("compact", turn=turns, chars_saved=saved)
             try:
                 resp = self.client.messages.create(
                     model=self.cfg.model, max_tokens=self.cfg.max_tokens,
-                    system=system, tools=tools, messages=messages,
+                    system=system, tools=tools, messages=_with_cache_marker(messages),
                 )
             except Exception as e:  # SDK already retried transient errors (max_retries); give up cleanly
                 stop_reason, error = "api_error", f"{type(e).__name__}: {e}"
@@ -161,6 +188,9 @@ class TestPilotAgent:
             out_tok += u.output_tokens
             cache_r += getattr(u, "cache_read_input_tokens", 0) or 0
             cache_w += getattr(u, "cache_creation_input_tokens", 0) or 0
+
+            prompt_tokens = (u.input_tokens + (getattr(u, "cache_read_input_tokens", 0) or 0)
+                             + (getattr(u, "cache_creation_input_tokens", 0) or 0))
 
             messages.append({"role": "assistant",
                              "content": [p for p in (_block_to_param(b) for b in resp.content) if p]})

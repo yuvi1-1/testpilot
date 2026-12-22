@@ -54,7 +54,7 @@ def generate_tests(project_path: str, source: str = ".", target_coverage: float 
     import anthropic
 
     tb = Toolbox(project_path, source=source)
-    cfg = AgentConfig(model=os.getenv("TESTPILOT_MODEL", "claude-sonnet-5-5"),
+    cfg = AgentConfig(model=os.getenv("TESTPILOT_MODEL", "claude-sonnet-5-6"),
                       target_coverage=target_coverage, max_turns=max_turns)
     r = TestPilotAgent(anthropic.Anthropic(max_retries=5), tb, cfg).run()
     return render_markdown(r, source, cfg.model)

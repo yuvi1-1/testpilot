@@ -4,9 +4,9 @@ from __future__ import annotations
 from .agent import RunResult
 
 # USD per million tokens, only for the cost estimate. Override with --price-in / --price-out.
-DEFAULT_PRICE_IN = 3.0
-DEFAULT_PRICE_OUT = 15.0
-CACHE_READ_MULT = 0.1    # cached input is billed at ~10% of base input price
+DEFAULT_PRICE_IN = 2.0     # Claude Sonnet 5.6, December 2026
+DEFAULT_PRICE_OUT = 10.0
+CACHE_READ_MULT = 0.05   # Sonnet 5.6 bills cached input at 5% of the base input price
 CACHE_WRITE_MULT = 1.25  # writing to the cache costs ~25% more than base input
 
 
