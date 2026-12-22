@@ -22,6 +22,11 @@ class Item:
     qty: int = 1
 
 
+def _check_qty(qty: int) -> None:
+    if not isinstance(qty, int) or qty <= 0:
+        raise ValueError("quantity must be positive")
+
+
 class Cart:
     def __init__(self) -> None:
         self.items: dict[str, Item] = {}
@@ -34,8 +39,7 @@ class Cart:
         """
         if price < 0:
             raise ValueError("price must be non-negative")
-        if qty <= 0:
-            raise ValueError("quantity must be positive")
+        _check_qty(qty)
         if sku in self.items:
             self.items[sku].qty += qty
         else:
@@ -44,10 +48,12 @@ class Cart:
     def remove(self, sku: str, qty: int | None = None) -> None:
         """Remove `qty` units (or the whole line if qty is None or >= current quantity).
 
-        Raises KeyError if the SKU is not in the cart.
+        Raises KeyError if the SKU is not in the cart and ValueError for a non-positive quantity.
         """
         if sku not in self.items:
             raise KeyError(sku)
+        if qty is not None:
+            _check_qty(qty)
         if qty is None or qty >= self.items[sku].qty:
             del self.items[sku]
         else:

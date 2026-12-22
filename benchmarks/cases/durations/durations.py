@@ -2,7 +2,7 @@
 
 Specification:
   * Units are d, h, m and s, each used at most once, always in that order (largest first).
-  * Surrounding spaces and letter case are ignored: " 2H " means two hours.
+  * Surrounding whitespace and letter case are ignored: " 2H " means two hours.
   * Anything else, including an empty string, raises ValueError.
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ def parse(text: str) -> int:
 
 
 def format_duration(seconds: int) -> str:
-    """Shortest text that parses back to `seconds`: zero parts are left out and 0 is "0s".
+    """Largest units first, leaving out zero parts: 5400 gives "1h30m" and 90000 gives "1d1h". 0 gives "0s".
 
     Raises ValueError for negative input.
     """

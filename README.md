@@ -108,6 +108,10 @@ them. No model judges the result.
 | False alarm | A bug report with no valid evidence test, or any bug reported on correct code |
 | Cost | Token usage priced per run, including cache reads and writes |
 
+**Result (22 December 2026, one run per case):** the agent and a one-shot prompt both caught 20 of 20 bugs, so these cases
+are too easy to show a difference, and the agent cost about 2.4 times as much. All 23 of the agent's bug reports were real.
+Three of them pointed to mistakes in the benchmark's own "correct" code. See [benchmarks/RESULTS.md](benchmarks/RESULTS.md).
+
 Two controls make the numbers mean something: the agent also runs on the **correct** version of every module,
 and a **one-shot baseline** gives the same model one prompt with no tools, to show what the agent loop adds.
 

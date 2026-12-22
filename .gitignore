@@ -6,3 +6,5 @@ __pycache__/
 *.egg-info/
 testpilot_trace.jsonl
 examples/**/tests_generated/
+
+benchmarks/results*/

@@ -9,8 +9,8 @@
     },
     {
       "id": "accepts_bad_qty",
-      "find": "        if qty <= 0:\n            raise ValueError(\"quantity must be positive\")\n",
-      "replace": "",
+      "find": "price must be non-negative\")\n        _check_qty(qty)\n",
+      "replace": "price must be non-negative\")\n",
       "description": "Zero and negative quantities are accepted"
     },
     {
